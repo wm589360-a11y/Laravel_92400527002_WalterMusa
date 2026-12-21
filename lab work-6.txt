@@ -1,0 +1,360 @@
+<nav class="navbar" aria-label="Primary Navigation">
+    <div class="container navbar-inner">
+        <a href="<?php echo e(route('products.index')); ?>" class="brand">
+            <span class="brand-icon">PM</span>
+            <span>Product Management</span>
+        </a>
+
+        <ul class="nav-links">
+            <li>
+                <a href="<?php echo e(route('products.index')); ?>"
+                   class="<?php echo e(request()->routeIs('products.index') ? 'active' : ''); ?>">
+                    Products (GET API)
+                </a>
+            </li>
+            <li>
+                <a href="<?php echo e(route('products.create')); ?>"
+                   class="<?php echo e(request()->routeIs('products.create') ? 'active' : ''); ?>">
+                    Add Product (POST API)
+                </a>
+            </li>
+            <li>
+                <a href="<?php echo e(route('blade.demo')); ?>"
+                   class="<?php echo e(request()->routeIs('blade.demo') ? 'active' : ''); ?>">
+                    Blade Directives
+                </a>
+            </li>
+        </ul>
+    </div>
+</nav>
+<?php /**PATH C:\xampp\htdocs\Laravel Product Management System\resources\views/partials/navbar.blade.php ENDPATH**/ ?>
+
+
+<?php $__env->startSection('title', 'Product Catalog — Laravel Product Management System'); ?>
+
+<?php $__env->startSection('header'); ?>
+    <h1>Product Catalog</h1>
+    <p>Retrieves and displays live product data using the <strong>GET /api/products</strong> endpoint.</p>
+<?php $__env->stopSection(); ?>
+
+<?php $__env->startSection('content'); ?>
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Total Products</div>
+            <div class="stat-value" id="stat-total">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Total Units in Stock</div>
+            <div class="stat-value" id="stat-stock">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Categories</div>
+            <div class="stat-value" id="stat-categories">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Active Endpoint</div>
+            <div style="margin-top: 8px;">
+                <span class="api-pill"><span class="method-get">GET</span> /api/products</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="toolbar">
+            <div class="toolbar-group">
+                <input type="search" id="search-input" class="input" placeholder="Search by name, SKU, or category...">
+                <select id="category-filter" class="select">
+                    <option value="all">All Categories</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Accessories">Accessories</option>
+                    <option value="Audio">Audio</option>
+                    <option value="Workspace">Workspace</option>
+                </select>
+                <button type="button" id="refresh-btn" class="btn btn-secondary">Refresh API</button>
+            </div>
+
+            <a href="<?php echo e(route('products.create')); ?>" class="btn btn-primary">+ Add Product (POST API)</a>
+        </div>
+
+        <div id="products-container" class="product-grid">
+            <div class="empty-state">Loading products from <code>GET /api/products</code>...</div>
+        </div>
+    </div>
+<?php $__env->stopSection(); ?>
+
+<?php $__env->startSection('scripts'); ?>
+<script>
+    const productsContainer = document.getElementById('products-container');
+    const searchInput = document.getElementById('search-input');
+    const categoryFilter = document.getElementById('category-filter');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const alertBox = document.getElementById('api-alert');
+
+    function showAlert(message, type = 'info') {
+        alertBox.textContent = message;
+        alertBox.className = `alert alert-${type} show`;
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    async function fetchProducts() {
+        const params = new URLSearchParams();
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+        if (categoryFilter.value !== 'all') {
+            params.set('category', categoryFilter.value);
+        }
+
+        const query = params.toString();
+        const url = query ? `/api/products?${query}` : '/api/products';
+
+        productsContainer.innerHTML = '<div class="empty-state">Fetching products from API...</div>';
+
+        try {
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' },
+            });
+
+            if (!response.ok) {
+                throw new Error(`API responded with HTTP ${response.status}`);
+            }
+
+            const payload = await response.json();
+            const products = payload.data || [];
+
+            updateStats(products);
+            renderProducts(products);
+        } catch (error) {
+            productsContainer.innerHTML = '<div class="empty-state">Unable to load products from the API.</div>';
+            showAlert(`Failed to fetch products: ${error.message}`, 'error');
+        }
+    }
+
+    function updateStats(products) {
+        const totalStock = products.reduce((sum, item) => sum + Number(item.stock || 0), 0);
+        const categories = new Set(products.map((item) => item.category));
+
+        document.getElementById('stat-total').textContent = products.length;
+        document.getElementById('stat-stock').textContent = totalStock;
+        document.getElementById('stat-categories').textContent = categories.size;
+    }
+
+    function renderProducts(products) {
+        if (products.length === 0) {
+            productsContainer.innerHTML = '<div class="empty-state">No products found. Click "Add Product" to insert a new product via POST /api/products.</div>';
+            return;
+        }
+
+        productsContainer.innerHTML = products.map((product) => {
+            const stockBadgeClass = product.stock > 15 ? 'badge-green' : 'badge-amber';
+            return `
+                <article class="product-card">
+                    <div>
+                        <div class="product-meta">
+                            <span class="badge badge-blue">${escapeHtml(product.category)}</span>
+                            <span class="sku">${escapeHtml(product.sku)}</span>
+                        </div>
+                        <h2 class="product-name">${escapeHtml(product.name)}</h2>
+                        <p class="product-desc">${escapeHtml(product.description || 'No description provided.')}</p>
+                    </div>
+                    <div class="product-footer">
+                        <div>
+                            <div class="price">$${Number(product.price).toFixed(2)}</div>
+                            <span class="badge ${stockBadgeClass}">${Number(product.stock)} in stock</span>
+                        </div>
+                        <button type="button" class="btn btn-danger-ghost" onclick="deleteProduct(${product.id}, '${escapeHtml(product.name)}')">
+                            Delete
+                        </button>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    }
+
+    async function deleteProduct(id, name) {
+        if (!confirm(`Delete "${name}"?`)) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/products/${id}`, {
+                method: 'DELETE',
+                headers: { 'Accept': 'application/json' },
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            showAlert(`Deleted "${name}" successfully via DELETE /api/products/${id}.`, 'success');
+            fetchProducts();
+        } catch (error) {
+            showAlert(`Failed to delete product: ${error.message}`, 'error');
+        }
+    }
+
+    let searchTimer;
+    searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(fetchProducts, 250);
+    });
+    categoryFilter.addEventListener('change', fetchProducts);
+    refreshBtn.addEventListener('click', fetchProducts);
+
+    document.addEventListener('DOMContentLoaded', fetchProducts);
+</script>
+<?php $__env->stopSection(); ?>
+
+<?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\xampp\htdocs\Laravel Product Management System\resources\views/products/index.blade.php ENDPATH**/ ?>
+
+
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        //
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+    })->create();
+
+
+<?php
+
+use App\Models\User;
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication Defaults
+    |--------------------------------------------------------------------------
+    |
+    | This option defines the default authentication "guard" and password
+    | reset "broker" for your application. You may change these values
+    | as required, but they're a perfect start for most applications.
+    |
+    */
+
+    'defaults' => [
+        'guard' => env('AUTH_GUARD', 'web'),
+        'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication Guards
+    |--------------------------------------------------------------------------
+    |
+    | Next, you may define every authentication guard for your application.
+    | Of course, a great default configuration has been defined for you
+    | which utilizes session storage plus the Eloquent user provider.
+    |
+    | All authentication guards have a user provider, which defines how the
+    | users are actually retrieved out of your database or other storage
+    | system used by the application. Typically, Eloquent is utilized.
+    |
+    | Supported: "session"
+    |
+    */
+
+    'guards' => [
+        'web' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | User Providers
+    |--------------------------------------------------------------------------
+    |
+    | All authentication guards have a user provider, which defines how the
+    | users are actually retrieved out of your database or other storage
+    | system used by the application. Typically, Eloquent is utilized.
+    |
+    | If you have multiple user tables or models you may configure multiple
+    | providers to represent the model / table. These providers may then
+    | be assigned to any extra authentication guards you have defined.
+    |
+    | Supported: "database", "eloquent"
+    |
+    */
+
+    'providers' => [
+        'users' => [
+            'driver' => 'eloquent',
+            'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        // 'users' => [
+        //     'driver' => 'database',
+        //     'table' => 'users',
+        // ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Resetting Passwords
+    |--------------------------------------------------------------------------
+    |
+    | These configuration options specify the behavior of Laravel's password
+    | reset functionality, including the table utilized for token storage
+    | and the user provider that is invoked to actually retrieve users.
+    |
+    | The expiry time is the number of minutes that each reset token will be
+    | considered valid. This security feature keeps tokens short-lived so
+    | they have less time to be guessed. You may change this as needed.
+    |
+    | The throttle setting is the number of seconds a user must wait before
+    | generating more password reset tokens. This prevents the user from
+    | quickly generating a very large amount of password reset tokens.
+    |
+    */
+
+    'passwords' => [
+        'users' => [
+            'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Password Confirmation Timeout
+    |--------------------------------------------------------------------------
+    |
+    | Here you may define the number of seconds before a password confirmation
+    | window expires and users are asked to re-enter their password via the
+    | confirmation screen. By default, the timeout lasts for three hours.
+    |
+    */
+
+    'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+];
